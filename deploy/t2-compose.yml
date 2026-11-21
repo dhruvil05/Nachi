@@ -1,0 +1,61 @@
+# Setup T2: every Nachi service in its own container on one Docker network.
+#
+#   uv run python scripts/gen_keys.py topologies/t2-compose.toml   # once
+#   docker compose -f deploy/t2-compose.yml up -d --build --wait
+#   open http://127.0.0.1:8000
+#
+# NACHI_LLM defaults to demo (no API key). For real models:
+#   NACHI_LLM=anthropic ANTHROPIC_API_KEY=... docker compose -f deploy/t2-compose.yml up -d
+# Only the gateway is published, on 127.0.0.1; agents are reachable only on the network.
+
+x-agent: &agent
+  image: nachi:dev
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  environment:
+    NACHI_LLM: ${NACHI_LLM:-demo}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  volumes:
+    - ../secrets:/app/secrets:ro
+    - nachi-data:/data
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  diagnostician:
+    <<: *agent
+    command: ["nachi.agents.diagnostician", "--topology", "topologies/t2-compose.toml"]
+  tutor:
+    <<: *agent
+    command: ["nachi.agents.tutor", "--topology", "topologies/t2-compose.toml"]
+  explainer:
+    <<: *agent
+    command: ["nachi.agents.explainer", "--topology", "topologies/t2-compose.toml"]
+  quizmaker:
+    <<: *agent
+    command: ["nachi.agents.quizmaker", "--topology", "topologies/t2-compose.toml"]
+  grader:
+    <<: *agent
+    command: ["nachi.agents.grader", "--topology", "topologies/t2-compose.toml"]
+  scheduler:
+    <<: *agent
+    command: ["nachi.agents.scheduler", "--topology", "topologies/t2-compose.toml"]
+  gateway:
+    <<: *agent
+    command: ["nachi.gateway", "--topology", "topologies/t2-compose.toml"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      diagnostician: { condition: service_healthy }
+      tutor: { condition: service_healthy }
+      explainer: { condition: service_healthy }
+      grader: { condition: service_healthy }
+      scheduler: { condition: service_healthy }
+
+volumes:
+  nachi-data:

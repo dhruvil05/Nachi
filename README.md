@@ -8,7 +8,8 @@ Nachi has a second job: it is nexus-a2a's first real user. Every agent runs as i
 service on its own port or machine, so the library is tested on a real network. Library
 problems found along the way are logged in [FINDINGS.md](FINDINGS.md).
 
-**Status:** Phase 1 (MVP agents on T0/T1). Intro Python, English, one learner at a time.
+**Status:** Phase 1.5 (hardening and containers). Intro Python, English, one learner at a
+time. How nexus-a2a holds up in each setup: [SCORECARD.md](SCORECARD.md).
 
 ## How it works
 
@@ -62,16 +63,57 @@ which is how to try the fault scenarios by hand.
 Models: the Tutor uses Claude Sonnet 5.5 (with server-side refusal fallbacks); everything
 else uses Claude Haiku 5.5. Override with `NACHI_MODEL_DEEP` / `NACHI_MODEL_FAST`.
 
+## Other setups
+
+```bash
+NACHI_LLM=demo uv run python scripts/run_t0.py     # T0: everything in one process
+uv run python scripts/gen_keys.py topologies/t2-compose.toml
+docker compose -f deploy/t2-compose.yml up -d --build --wait   # T2: one container each
+```
+
+In T2 every agent has its own hostname and binds `0.0.0.0`, so nexus-a2a's refusal to
+start an unsecured agent applies; only the gateway is published (on 127.0.0.1:8000).
+
+## Scenarios and the scorecard
+
+`scripts/scenarios.py` runs the design doc's scenarios against any running setup through
+the gateway's API (demo LLM), and writes `scorecard/results/<setup>.json`;
+`scripts/scorecard_report.py` turns those into [SCORECARD.md](SCORECARD.md).
+
+```bash
+uv run python scripts/scenarios.py --setup T1 --restart "{python} scripts/restart_t1_service.py {service}"
+uv run python scripts/scenarios.py --setup T2 --restart "docker compose -f deploy/t2-compose.yml restart {service}"
+uv run python scripts/scorecard_report.py
+```
+
 ## Tests
 
 ```bash
 uv run pytest                                          # everything (no API calls)
 uv run pytest -m "not contract and not flow and not fault"   # unit only
 uv run pytest -m "flow or fault"                       # whole network, restarts
+uv run pytest -m attack                                # the 2.0 security audit, replayed
 uv run python evals/run_grader_eval.py                 # real-model grader eval (costs money)
 ```
 
 CI never calls a real model: tests use a scripted `FakeLLM` or the deterministic `DemoLLM`.
+
+| Workflow | When | What |
+|---|---|---|
+| `release` | every PR and push to `master` | lint, mypy, unit, contract, flow, fault and attack tests against nexus-a2a from PyPI (Python 3.11 and 3.13) |
+| `t2` | every PR and push to `master` | builds the image, runs every service in its own container, runs the scenarios, posts the T2 scorecard row |
+| `canary` | nightly, on demand, or when nexus-a2a sends `nexus-a2a-changed` | all tests against nexus-a2a `master` |
+| `evals` | nightly, on demand | grader agreement on real models (needs the `ANTHROPIC_API_KEY` secret) |
+
+To run Nachi's canary on every nexus-a2a pull request, add a step to nexus-a2a's CI
+that sends a `repository_dispatch` with a token allowed to dispatch on this repo:
+
+```yaml
+- run: >
+    curl -sf -X POST -H "Authorization: Bearer ${{ secrets.NACHI_DISPATCH_TOKEN }}"
+    https://api.github.com/repos/dhruvil05/Nachi/dispatches
+    -d '{"event_type": "nexus-a2a-changed", "client_payload": {"ref": "${{ github.head_ref || github.ref_name }}"}}'
+```
 
 ## Rules for working on Nachi
 

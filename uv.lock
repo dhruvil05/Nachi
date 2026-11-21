@@ -956,7 +956,7 @@ dev = [
 
 [[package]]
 name = "nexus-a2a"
-version = "2.1.0"
+version = "2.1.1"
 source = { editable = "../nexus-a2a" }
 dependencies = [
     { name = "anyio" },

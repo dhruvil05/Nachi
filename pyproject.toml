@@ -5,7 +5,7 @@ description = "Nachi: an adaptive Socratic tutor built as a network of A2A agent
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "nexus-a2a>=2.0,<3",
+    "nexus-a2a>=2.1.1,<3",
     "anthropic>=1.0",
     "pydantic>=2.7",
     "pyyaml>=6.0",
@@ -49,6 +49,7 @@ markers = [
     "contract: starts real agents on local ports and runs nexus verify",
     "flow: runs the whole agent network over real HTTP and A2A (demo LLM)",
     "fault: stops and restarts agents mid-session",
+    "attack: replays the nexus-a2a 2.0 security audit against real agent servers",
 ]
 
 [tool.ruff]
@@ -64,10 +65,3 @@ python_version = "3.11"
 strict = true
 packages = ["nachi"]
 mypy_path = "src"
-
-# nexus-a2a passes mypy --strict itself but ships no py.typed marker, so its types
-# are invisible to users (FINDINGS.md #4). Remove this once the marker ships.
-[[tool.mypy.overrides]]
-module = ["nexus_a2a", "nexus_a2a.*"]
-ignore_missing_imports = true
-follow_untyped_imports = true

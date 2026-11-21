@@ -9,6 +9,7 @@ sessions or cards.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any
@@ -21,6 +22,8 @@ from nachi.core.peers import PeerError
 from nachi.gateway.service import Conflict, Learning, NotFound, SessionView
 
 STATIC = Path(__file__).parent / "static"
+log = logging.getLogger("nachi.gateway")
+UNAVAILABLE = "A Nachi service is unavailable right now. Please try again in a moment."
 
 
 class NewStudent(BaseModel):
@@ -59,7 +62,8 @@ def create_app(learning: Learning) -> FastAPI:
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         except PeerError as exc:
-            raise HTTPException(502, f"an agent call failed: {exc}") from None
+            log.warning("agent call failed: %s", exc)  # internal URLs stay in the log
+            raise HTTPException(502, UNAVAILABLE) from None
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
@@ -110,7 +114,10 @@ def create_app(learning: Learning) -> FastAPI:
                     yield f"data: {json.dumps(event)}\n\n"
                 async for event in events:
                     yield f"data: {json.dumps(event)}\n\n"
-            except (PeerError, NotFound, Conflict) as exc:
+            except PeerError as exc:
+                log.warning("agent call failed mid-stream: %s", exc)
+                yield f"data: {json.dumps({'event': 'error', 'message': UNAVAILABLE})}\n\n"
+            except (NotFound, Conflict) as exc:
                 yield f"data: {json.dumps({'event': 'error', 'message': str(exc)})}\n\n"
 
         return StreamingResponse(sse(), media_type="text/event-stream")

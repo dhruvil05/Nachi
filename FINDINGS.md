@@ -4,14 +4,15 @@ Problems Nachi ran into while using nexus-a2a: bugs, missing hooks, and confusin
 or errors. Each entry gets an upstream issue, then a fix and release; the Nachi
 workaround is deleted when the fix ships.
 
-| # | Date | Kind | Version | Status |
+| # | Date | Kind | Found in | Status |
 |---|---|---|---|---|
-| 1 | 2026-11-13 | Doc bug | 2.1.0 | Open |
-| 2 | 2026-11-13 | Confusing API | 2.1.0 | Open |
-| 3 | 2026-11-13 | Confusing error | 2.1.0 | Open |
-| 4 | 2026-11-13 | Missing packaging | 2.1.0 | Open |
-| 5 | 2026-11-13 | Confusing API | 2.1.0 | Open |
-| 6 | 2026-11-13 | Missing feature | 2.1.0 | Open |
+| 1 | 2026-11-13 | Doc bug | 2.1.0 | Fixed in 2.1.1 |
+| 2 | 2026-11-13 | Confusing API | 2.1.0 | Fixed in 2.1.1 |
+| 3 | 2026-11-13 | Confusing error | 2.1.0 | Fixed in 2.1.1 (`AgentRefusedError`) |
+| 4 | 2026-11-13 | Missing packaging | 2.1.0 | Fixed in 2.1.1, workaround removed |
+| 5 | 2026-11-13 | Confusing API | 2.1.0 | Open (proposal, wire format) |
+| 6 | 2026-11-13 | Missing feature | 2.1.0 | Fixed in 2.1.1, Nachi now uses it |
+| 7 | 2026-11-21 | Missing feature | 2.1.1 | Open (proposal, CLI design) |
 
 ## 1. README still shows `AuthManager(allow_unregistered=True)`
 
@@ -22,6 +23,8 @@ workaround is deleted when the fix ships.
 - **Fix:** replace it with `AuthManager(default=AgentCredentialConfig(scheme=AuthScheme.NONE))`,
   as MIGRATING.md already says.
 - **Nachi workaround:** none needed; Nachi registers every caller explicitly.
+- **Status:** fixed in 2.1.1 (README now shows the `default=` form).
+
 
 ## 2. `RetryConfig(max_retries=0)` sends nothing and reports "unreachable: unknown"
 
@@ -35,6 +38,9 @@ workaround is deleted when the fix ships.
 - **Fix options:** rename to `max_attempts` (keep `max_retries` as a deprecated alias with
   the old meaning), or reject values below 1 with a clear `ValueError`.
 - **Nachi workaround:** `tests/support/agents.py` uses `RetryConfig(max_retries=1)`.
+- **Status:** fixed in 2.1.1: values below 1 raise a clear `ValueError`. The meaning
+  (total attempts) is unchanged, so Nachi keeps `max_retries=1` for one attempt.
+
 
 ## 3. A refused credential surfaces as `AgentUnreachableError`
 
@@ -47,6 +53,9 @@ workaround is deleted when the fix ships.
   `status_code`, for 401/403 (and 413/429), keeping it a `TransportError` for
   compatibility.
 - **Nachi workaround:** contract tests match `"401"` / `"403"` in the message.
+- **Status:** fixed in 2.1.1: `AgentRefusedError` (a subclass of
+  `AgentUnreachableError`) with `status_code`. Nachi's tests now assert on the code.
+
 
 ## 4. No `py.typed` marker, so users get no types
 
@@ -58,6 +67,9 @@ workaround is deleted when the fix ships.
   `Typing :: Typed` classifier.
 - **Nachi workaround:** a mypy override in `pyproject.toml` with
   `follow_untyped_imports = true`, to be removed once the marker ships.
+- **Status:** fixed in 2.1.1; Nachi's mypy override is deleted and `mypy --strict`
+  passes against nexus-a2a's own types.
+
 
 ## 5. A structured result streams as an unlabelled text chunk
 
@@ -82,3 +94,18 @@ workaround is deleted when the fix ships.
   `AbstractTaskStore` only, the whole `Task` as JSON like `PostgresTaskStore`) can be
   upstreamed as-is.
 - **Nachi workaround:** `SqliteTaskStore`, used by every Nachi agent by default.
+- **Status:** fixed in 2.1.1: `nexus_a2a.SqliteTaskStore` (standard-library `sqlite3`,
+  no extra install). Nachi's own store is deleted; every agent uses the library's.
+
+## 7. `nexus dev` and `nexus run` cannot build an agent that needs dependencies
+
+- **Where:** `cli/commands/run.py` (`_load_agent_class`) and `nexus dev`.
+- **Symptom:** both import `module:Name` and serve that class or instance. Nachi's
+  agents need an LLM client and peer clients configured with the dev-assigned URLs and
+  their own credentials, which only exist after `nexus dev` has chosen ports and read
+  `nexus.toml`. There is no hook to build an agent from that context, so the T0
+  baseline ("everything in one process") cannot use `nexus dev`.
+- **Fix (proposal):** accept a factory, e.g. `module:build`, called with a small context
+  object (assigned URL, config, a client factory for calling other dev agents).
+- **Nachi workaround:** `scripts/run_t0.py` starts every agent and the gateway in one
+  Python process itself.

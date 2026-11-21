@@ -1,0 +1,56 @@
+# Setup T2: every Nachi service in its own container, with its own hostname, bound to
+# 0.0.0.0 with real auth. Builds the image, starts the network with Docker Compose,
+# runs the scorecard scenarios against it (including `docker compose restart tutor`
+# mid-session), and publishes the T2 scorecard row in the job summary.
+name: t2
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE: docker compose -f deploy/t2-compose.yml
+      NACHI_LLM: demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install (for the key generator and scenario runner)
+        run: uv sync --no-sources
+      - name: Generate per-service API keys
+        run: uv run --no-sources python scripts/gen_keys.py topologies/t2-compose.toml
+      - name: Build the image
+        run: $COMPOSE build
+      - name: Start every service in its own container
+        run: $COMPOSE up -d --wait --wait-timeout 180
+      - name: Scenarios (full session; restart the Tutor container mid-session)
+        run: |
+          NEXUS=$(docker run --rm --entrypoint python nachi:dev -c "import nexus_a2a; print(nexus_a2a.__version__)")
+          uv run --no-sources python scripts/scenarios.py --setup T2 \
+            --gateway http://127.0.0.1:8000 \
+            --restart "docker compose -f deploy/t2-compose.yml restart {service}" \
+            --note "GitHub Actions ubuntu-latest, one container per service (Docker Compose); nexus-a2a $NEXUS from PyPI"
+      - name: Scorecard
+        if: always()
+        run: |
+          uv run --no-sources python scripts/scorecard_report.py
+          cat SCORECARD.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scorecard-t2
+          path: scorecard/results/t2.json
+          if-no-files-found: ignore
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --no-color --timestamps
+      - name: Stop
+        if: always()
+        run: $COMPOSE down -v

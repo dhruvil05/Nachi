@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from nexus_a2a import A2AServer
+from nexus_a2a import A2AServer, SqliteTaskStore
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from nachi.agents.diagnostician import Diagnostician
@@ -28,7 +28,6 @@ from nachi.core.llm import LLM
 from nachi.core.llm.demo import DemoLLM
 from nachi.core.peers import Peers
 from nachi.core.serve import build_server
-from nachi.core.store import SqliteTaskStore
 from nachi.curriculum import load_curriculum
 from nachi.gateway.app import create_app
 from nachi.gateway.service import Learning
@@ -70,7 +69,7 @@ class Network:
     async def stop(self, name: str) -> None:
         server = self.servers.pop(name)
         await server.stop()
-        await self.stores.pop(name).close()
+        await self.stores.pop(name).disconnect()
 
     async def restart(self, name: str) -> None:
         """Stop the agent and start a brand-new instance on the same port and store."""

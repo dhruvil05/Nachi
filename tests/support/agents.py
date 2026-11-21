@@ -54,8 +54,8 @@ def client_as(
 ) -> A2AHttpClient:
     """A client calling ``target`` as ``caller``, with a single attempt so rejections are fast.
 
-    Note: ``RetryConfig.max_retries`` counts *attempts including the first*, so 1 means
-    "no retries" and 0 sends nothing at all (see FINDINGS.md).
+    ``RetryConfig.max_retries`` counts attempts including the first, so 1 means "no
+    retries" (nexus-a2a 2.1.1 rejects 0, which used to send nothing; FINDINGS.md #2).
     """
     kwargs.setdefault("retry", RetryConfig(max_retries=1))
     kwargs.setdefault("timeout", 10.0)

@@ -7,7 +7,7 @@ import asyncio
 import shutil
 
 import pytest
-from nexus_a2a import A2AHttpClient, Message, RetryConfig, TaskState, TransportError
+from nexus_a2a import A2AHttpClient, AgentRefusedError, Message, RetryConfig, TaskState
 
 from nachi.agents.echo import EchoAgent
 from nachi.core.identity import API_KEY_HEADER
@@ -44,8 +44,9 @@ async def test_anonymous_caller_is_refused(topology, keys):  # type: ignore[no-u
         async with A2AHttpClient(
             topology.url("echo"), retry=RetryConfig(max_retries=1), timeout=10.0
         ) as client:
-            with pytest.raises(TransportError, match="401"):
+            with pytest.raises(AgentRefusedError) as refused:
                 await client.send_message(Message.user_text("hi"))
+            assert refused.value.status_code in {401}
 
 
 async def test_caller_with_someone_elses_key_is_refused(topology, keys):  # type: ignore[no-untyped-def]
@@ -57,22 +58,25 @@ async def test_caller_with_someone_elses_key_is_refused(topology, keys):  # type
             retry=RetryConfig(max_retries=1),
             timeout=10.0,
         ) as client:
-            with pytest.raises(TransportError, match="401"):
+            with pytest.raises(AgentRefusedError) as refused:
                 await client.send_message(Message.user_text("hi"))
+            assert refused.value.status_code in {401}
 
 
 async def test_identity_without_a_trust_rule_is_refused(topology, keys):  # type: ignore[no-untyped-def]
     async with running_agent(EchoAgent, "echo", topology, keys):
         async with client_as("stranger", "echo", topology, keys) as client:
-            with pytest.raises(TransportError, match="40[13]"):
+            with pytest.raises(AgentRefusedError) as refused:
                 await client.send_message(Message.user_text("hi"))
+            assert refused.value.status_code in {401, 403}
 
 
 async def test_allowed_caller_cannot_invoke_a_skill_it_was_not_granted(topology, keys):  # type: ignore[no-untyped-def]
     async with running_agent(EchoAgent, "echo", topology, keys):
         async with client_as("probe", "echo", topology, keys) as client:
-            with pytest.raises(TransportError, match="403"):
+            with pytest.raises(AgentRefusedError) as refused:
                 await client.send_message(Message.user_text("hi"), skill_id="admin")
+            assert refused.value.status_code in {403}
 
 
 async def test_nexus_verify_passes(topology, keys):  # type: ignore[no-untyped-def]

@@ -1,0 +1,34 @@
+{
+  "setup": "T0",
+  "ran_at": "2026-11-21T06:39:01+00:00",
+  "platform": "Windows 11, Python 3.14.7",
+  "note": "Windows laptop, all services in one Python process; nexus-a2a 2.1.1 from PyPI",
+  "scenarios": [
+    {
+      "name": "1-full-session",
+      "passed": true,
+      "detail": "placement + tutoring to mastery, 7 answers",
+      "metrics": {
+        "answers": 7,
+        "answer_p50_ms": 80.3,
+        "answer_p95_ms": 194.5,
+        "answer_max_ms": 194.5,
+        "answer_mean_ms": 94.7
+      }
+    },
+    {
+      "name": "3-restart-tutor",
+      "passed": false,
+      "detail": "no --restart command for this setup",
+      "metrics": {}
+    }
+  ],
+  "not_yet": {
+    "2-move-agent": "needs topology reload in running callers (phase 2)",
+    "4-two-graders": "needs a second Grader instance per setup (phase 2)",
+    "5-network-delay": "needs Toxiproxy (phase 2, T3)",
+    "6-two-gateways": "needs Redis rate limiter + shared DB (phase 2)",
+    "7-agent-trust": "covered by tests/attack and tests/contract in CI, not by this runner",
+    "8-mixed-versions": "needs two tagged releases (after phase 2)"
+  }
+}

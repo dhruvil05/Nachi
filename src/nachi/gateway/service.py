@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
@@ -40,6 +41,12 @@ from nachi.core.schemas import (
 from nachi.curriculum import Curriculum
 from nachi.gateway.picker import is_ready, next_concept
 from nachi.learner.models import Attempt, Card, Mastery, Student, StudySession
+
+log = logging.getLogger("nachi.gateway")
+
+# What a learner sees when an agent fails. The real error (which can name internal
+# services and addresses) goes to the gateway log only.
+LEARNER_ERROR = "Nachi could not finish that step. Please try again in a moment."
 
 PLACEMENT_SCORES = {MasteryLevel.KNOWN: 0.9, MasteryLevel.SHAKY: 0.5, MasteryLevel.UNKNOWN: 0.1}
 SKILLS = {"diagnose": ("diagnostician", "diagnose"), "tutor": ("tutor", "tutor")}
@@ -227,7 +234,8 @@ class Learning:
                 if isinstance(content, str) and not _is_structured(content):
                     yield {"event": "chunk", "text": content}
             elif event.type == StreamEventType.ERROR:
-                yield {"event": "error", "message": str(event.data.get("message", "stream error"))}
+                log.warning("stream error in session %s: %s", session_id, event.data)
+                yield {"event": "error", "message": LEARNER_ERROR}
         task = await self.peers.get_task(skill, task_id)
         view = await self._record(student_id, session_id, task)
         yield {"event": "session", "session": view.model_dump(mode="json")}
@@ -267,7 +275,16 @@ class Learning:
                 view.result = await self._apply_tutoring(db, session, task, first_time)
         else:
             view.done = state in (TaskState.FAILED.value, TaskState.CANCELLED.value)
-            view.error = task.error
+            if task.error:
+                log.warning(
+                    "session %s (%s task %s) ended %s: %s",
+                    session.id,
+                    session.kind,
+                    task.id,
+                    state,
+                    task.error,
+                )
+                view.error = LEARNER_ERROR
         session.state = state
         return view
 

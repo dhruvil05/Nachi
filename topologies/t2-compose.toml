@@ -1,0 +1,44 @@
+# T2: one container per service on a Docker network (deploy/t2-compose.yml).
+# Every service has its own hostname and listens on 8000, bound to 0.0.0.0, so
+# nexus-a2a 2.0's refusal to start an unsecured agent on a public address applies:
+# these run with real per-caller API keys and trust rules, never allow_insecure.
+name = "t2-compose"
+
+[services.gateway]
+url = "http://gateway:8000"
+bind = "0.0.0.0"
+module = "nachi.gateway"
+
+# Identity for nexus verify / contract checks. It never listens.
+[services.probe]
+url = "http://probe:8099"
+
+[services.diagnostician]
+url = "http://diagnostician:8000"
+bind = "0.0.0.0"
+module = "nachi.agents.diagnostician"
+
+[services.tutor]
+url = "http://tutor:8000"
+bind = "0.0.0.0"
+module = "nachi.agents.tutor"
+
+[services.explainer]
+url = "http://explainer:8000"
+bind = "0.0.0.0"
+module = "nachi.agents.explainer"
+
+[services.quizmaker]
+url = "http://quizmaker:8000"
+bind = "0.0.0.0"
+module = "nachi.agents.quizmaker"
+
+[services.grader]
+url = "http://grader:8000"
+bind = "0.0.0.0"
+module = "nachi.agents.grader"
+
+[services.scheduler]
+url = "http://scheduler:8000"
+bind = "0.0.0.0"
+module = "nachi.agents.scheduler"

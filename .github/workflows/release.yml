@@ -29,8 +29,10 @@ jobs:
       - name: Type check
         run: uv run --no-sources mypy
       - name: Unit tests
-        run: uv run --no-sources pytest -m "not contract and not flow and not fault"
+        run: uv run --no-sources pytest -m "not contract and not flow and not fault and not attack"
       - name: Contract tests (real agents on local ports + nexus verify)
         run: uv run --no-sources pytest -m contract
       - name: Flow and fault tests (whole network over A2A, restarts mid-session)
         run: uv run --no-sources pytest -m "flow or fault"
+      - name: Attack suite (the nexus-a2a 2.0 audit, replayed against real agents)
+        run: uv run --no-sources pytest -m attack

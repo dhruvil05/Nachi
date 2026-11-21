@@ -60,7 +60,7 @@ async def test_grader_down_fails_the_answer_cleanly_and_the_tutor_recovers(net: 
     await net.stop("grader")
     failed = await _answer(net, me, view, right_answer(view))
     assert failed["state"] == "failed" and failed["done"] is True
-    assert "grade" in (failed["error"] or "")
+    assert failed["error"] and "http" not in failed["error"]  # no internal addresses
 
     await net.start("grader")
     fresh = (

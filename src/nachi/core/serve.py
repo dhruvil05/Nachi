@@ -22,18 +22,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from nexus_a2a import A2AServer, AbstractTaskStore, InMemoryTaskStore
+from nexus_a2a import A2AServer, AbstractTaskStore, InMemoryTaskStore, SqliteTaskStore
 
 from nachi.core.config import TOPOLOGY_ENV, Topology, load_keys, load_topology
 from nachi.core.identity import build_security
 from nachi.core.llm import LLM, make_llm
 from nachi.core.peers import Peers
-from nachi.core.store import SqliteTaskStore
 
 log = logging.getLogger("nachi.serve")
 
 DATA_DIR_ENV = "NACHI_DATA_DIR"
 STORE_ENV = "NACHI_TASK_STORE"
+# Agents take small JSON requests; refuse anything bigger long before 10 MiB.
+MAX_AGENT_BODY_BYTES = 256 * 1024
 
 
 @dataclass
@@ -72,6 +73,7 @@ def build_server(
         public_url=service.url,
         security=build_security(name, topology, keys),
         store=store,
+        max_body_bytes=MAX_AGENT_BODY_BYTES,
     )
 
 
@@ -101,9 +103,9 @@ async def run_agent(
             log.info("%s serving on %s (topology %s)", name, topology.url(name), topology.name)
             await stop.wait()
     finally:
-        close = getattr(store, "close", None)
-        if close is not None:
-            await close()
+        disconnect = getattr(store, "disconnect", None)
+        if disconnect is not None:
+            await disconnect()
 
 
 def main(factory: AgentFactory, name: str, argv: Sequence[str] | None = None) -> None:
